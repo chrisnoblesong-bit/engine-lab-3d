@@ -1,0 +1,439 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ENGINE LAB 3D</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090e15;color:#fff;font-family:Arial,sans-serif}
+header{padding:18px 22px;background:#111c28;border-bottom:1px solid #344353;font-weight:bold;letter-spacing:2px}
+header span{color:#ff7138}
+main{max-width:1100px;margin:auto;padding:18px}
+h1{font-size:25px}
+p{color:#9aafc0;font-size:13px}
+.panel{background:#14202c;border:1px solid #344353;border-radius:14px;overflow:hidden;margin:15px 0}
+.head{padding:15px;border-bottom:1px solid #344353;font-weight:bold;font-size:13px}
+#scene{height:400px;background:radial-gradient(#34495b,#101923);position:relative;touch-action:none}
+#scene canvas{width:100%;height:100%;display:block}
+.hint{position:absolute;bottom:10px;left:12px;color:#b4c6d5;font-size:11px;pointer-events:none}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px}
+.stat{background:#0c1520;padding:12px;border-radius:8px}
+.stat small{color:#8da1b3;font-size:10px}
+.stat b{display:block;font-size:22px;margin-top:6px}
+.controls{padding:15px}
+label{display:block;color:#9aafc0;font-size:12px;margin:13px 0 7px}
+select,input[type=range]{width:100%}
+select{padding:12px;background:#0b1520;color:white;border:1px solid #405467;border-radius:8px}
+input[type=range]{accent-color:#ff7138}
+button{padding:13px;background:#26394a;color:white;border:1px solid #496174;border-radius:8px;font-weight:bold;cursor:pointer}
+.primary{background:#ff7138;color:#180d08;border-color:#ff7138}
+.buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:15px}
+.pedal{width:100%;margin-top:8px;background:#34495b}
+.gears{display:flex;gap:5px;margin-top:10px}
+.gear{flex:1;padding:9px 0}
+.active{background:#78391e;border-color:#ff7138}
+.telemetry{display:grid;grid-template-columns:1fr 1fr;gap:9px;padding:12px}
+.meter{background:#0c1520;padding:14px;border-radius:8px}
+.meter small{color:#8da1b3}
+.meter b{display:block;font-size:20px;margin:7px 0}
+.bar{height:5px;background:#334455;border-radius:8px}
+.bar i{display:block;height:100%;background:#49d6e8;width:0}
+#message{font-size:12px;color:#ffb18e;padding:10px}
+@media(max-width:600px){#scene{height:310px}main{padding:12px}}
+</style>
+</head>
+<body>
+<header>ENGINE<span>LAB</span> 3D</header>
+<main>
+<h1>3D ENGINE SIMULATOR</h1>
+<p>나만의 엔진을 선택하고 직접 작동시켜 보세요.</p>
+
+<section class="panel">
+<div class="head">3D ENGINE VIEW</div>
+<div id="scene">
+<div class="hint">드래그: 회전 / 스크롤: 확대</div>
+</div>
+<div id="message">3D 엔진 준비 중...</div>
+<div class="stats">
+<div class="stat"><small>RPM</small><b id="rpm">0</b></div>
+<div class="stat"><small>THROTTLE</small><b id="throttleValue">0%</b></div>
+<div class="stat"><small>CYLINDERS</small><b id="cylinders">4</b></div>
+</div>
+</section>
+
+<div class="panel">
+<div class="head">ENGINE CONTROL</div>
+<div class="controls">
+<label>엔진 종류</label>
+<select id="engine">
+<option value="4">직렬 4기통</option>
+<option value="6">V6</option>
+<option value="8">V8</option>
+<option value="10">V10</option>
+<option value="12">V12</option>
+</select>
+<label>스로틀</label>
+<input type="range" id="range" min="0" max="100" value="0">
+<label>가속 페달</label>
+<button class="pedal" id="pedal">ACCELERATOR - 누르고 있기</button>
+<div class="buttons">
+<button class="primary" id="start">시동 걸기</button>
+<button id="stop">엔진 정지</button>
+</div>
+</div>
+</div>
+
+<div class="panel">
+<div class="head">LIVE TELEMETRY</div>
+<div class="telemetry">
+<div class="meter"><small>ENGINE RPM</small><b id="rpm2">0</b><div class="bar"><i id="rpmBar"></i></div></div>
+<div class="meter"><small>ENGINE LOAD</small><b id="load">0%</b><div class="bar"><i id="loadBar"></i></div></div>
+<div class="meter"><small>TORQUE</small><b id="torque">0 Nm</b></div>
+<div class="meter"><small>POWER</small><b id="power">0 kW</b></div>
+</div>
+<div class="controls">
+<label><input type="checkbox" id="sound" checked> 엔진 소리 켜기</label>
+<label>기어</label>
+<div class="gears">
+<button class="gear active" data-g="N">N</button>
+<button class="gear" data-g="1">1</button>
+<button class="gear" data-g="2">2</button>
+<button class="gear" data-g="3">3</button>
+<button class="gear" data-g="4">4</button>
+<button class="gear" data-g="5">5</button>
+<button class="gear" data-g="6">6</button>
+</div>
+</div>
+</div>
+</main>
+
+<script>
+const CDN=[
+"https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js",
+"https://cdnjs.cloudflare.com/ajax/libs/three.js/0.128.0/three.min.js"
+];
+
+function loadThree(index=0){
+ return new Promise((resolve,reject)=>{
+  if(window.THREE)return resolve();
+  if(index>=CDN.length)return reject();
+  const script=document.createElement('script');
+  script.src=CDN[index];
+  script.onload=()=>{
+   if(window.THREE)resolve();
+   else loadThree(index+1).then(resolve).catch(reject);
+  };
+  script.onerror=()=>{
+   script.remove();
+   loadThree(index+1).then(resolve).catch(reject);
+  };
+  document.head.appendChild(script);
+ });
+}
+
+loadThree().then(init).catch(()=>{
+ document.getElementById('message').textContent=
+ '3D 라이브러리 로딩 실패: CDN 접근이 차단되었습니다. GitHub Pages에서 다시 확인하거나 three.min.js를 저장소에 직접 추가해야 합니다.';
+});
+
+function init(){
+ const $=id=>document.getElementById(id);
+ const host=$('scene');
+
+ const scene=new THREE.Scene();
+ scene.background=new THREE.Color(0x172432);
+
+ const camera=new THREE.PerspectiveCamera(45,1,.1,100);
+ camera.position.set(6,4.5,7);
+
+ const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
+ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+ renderer.shadowMap.enabled=true;
+ renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+ host.appendChild(renderer.domElement);
+
+ scene.add(new THREE.HemisphereLight(0xcde7ff,0x25313b,2));
+ const light=new THREE.DirectionalLight(0xffffff,3);
+ light.position.set(5,9,7);
+ light.castShadow=true;
+ scene.add(light);
+
+ const floor=new THREE.Mesh(
+  new THREE.PlaneGeometry(30,30),
+  new THREE.MeshStandardMaterial({color:0x172330,roughness:.8})
+ );
+ floor.rotation.x=-Math.PI/2;
+ floor.position.y=-.8;
+ floor.receiveShadow=true;
+ scene.add(floor);
+
+ const orbit={x:.65,y:.35,distance:9,drag:false,px:0,py:0};
+ let group=new THREE.Group();
+ scene.add(group);
+ let parts=[];
+ let rpm=0,target=0,throttle=0,running=false,angle=0;
+ let audio=null,master=null,osc=[];
+ let gear='N';
+
+ const steel=new THREE.MeshStandardMaterial({color:0x849baa,metalness:.85,roughness:.25});
+ const dark=new THREE.MeshStandardMaterial({color:0x293d4b,metalness:.8,roughness:.35});
+ const orange=new THREE.MeshStandardMaterial({color:0xff7138,metalness:.65,roughness:.25});
+ const pistonMat=new THREE.MeshStandardMaterial({color:0xd4e0e7,metalness:.9,roughness:.2});
+ const black=new THREE.MeshStandardMaterial({color:0x101923,metalness:.5});
+
+ function box(parent,w,h,d,mat,x,y,z){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+  m.position.set(x,y,z);
+  m.castShadow=true;
+  m.receiveShadow=true;
+  parent.add(m);
+  return m;
+ }
+
+ function cyl(parent,r,h,mat,x,y,z,rotation){
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,24),mat);
+  m.position.set(x,y,z);
+  if(rotation)m.rotation.set(...rotation);
+  m.castShadow=true;
+  parent.add(m);
+  return m;
+ }
+
+ function build(n){
+  group.clear();
+  parts=[];
+  const isV=n!==4;
+  const banks=isV?2:1;
+  const per=n/banks;
+  const spacing=.78;
+
+  box(group,per*spacing+.9,.65,1.5,dark,0,-.35,0);
+  cyl(group,.16,per*spacing+1,orange,0,-.35,0,[0,0,Math.PI/2]);
+
+  for(let bank=0;bank<banks;bank++){
+   const sign=bank===0?1:-1;
+   const tilt=isV?sign*.43:0;
+   const bg=new THREE.Group();
+   bg.rotation.z=tilt;
+   group.add(bg);
+
+   box(bg,per*spacing+.65,.45,.95,steel,0,1.25,0);
+
+   for(let i=0;i<per;i++){
+    const x=(i-(per-1)/2)*spacing;
+    const z=isV?sign*.25:0;
+
+    cyl(bg,.31,1.65,dark,x,1.35,z);
+    cyl(bg,.255,1.5,black,x,1.35,z);
+
+    const pg=new THREE.Group();
+    bg.add(pg);
+    cyl(pg,.24,.3,pistonMat,0,0,0);
+    cyl(pg,.065,.48,orange,0,0,0,[0,0,Math.PI/2]);
+
+    const connectingRod=new THREE.Mesh(
+     new THREE.CylinderGeometry(.07,.09,1,12),steel
+    );
+    group.add(connectingRod);
+
+    const pin=cyl(group,.09,.35,orange,x,-.35,0,[0,0,Math.PI/2]);
+    cyl(bg,.33,.15,steel,x,2.25,z);
+
+    parts.push({
+     x,z,bg,pg,connectingRod,pin,
+     phase:(i*2+bank)*Math.PI/n
+    });
+   }
+  }
+  $('cylinders').textContent=n;
+  $('message').textContent='3D 엔진 생성 완료!';
+ }
+
+ function connect(m,a,b){
+  const A=new THREE.Vector3(...a);
+  const B=new THREE.Vector3(...b);
+  const delta=B.clone().sub(A);
+  m.position.copy(A.clone().add(B).multiplyScalar(.5));
+  m.scale.set(1,delta.length(),1);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());
+ }
+
+ function updateModel(){
+  for(const p of parts){
+   const a=angle+p.phase;
+   const cy=-.35+Math.cos(a)*.27;
+   const cz=Math.sin(a)*.27;
+   const localY=1.3+Math.cos(a)*.3;
+
+   p.pg.position.set(p.x,localY,p.z);
+   p.bg.updateMatrixWorld(true);
+
+   const pistonWorld=p.bg.localToWorld(
+    new THREE.Vector3(p.x,localY-.15,p.z)
+   );
+   connect(p.connectingRod,pistonWorld.toArray(),[p.x,cy,cz]);
+   p.pin.position.set(p.x,cy,cz);
+  }
+ }
+
+ function resize(){
+  const w=host.clientWidth,h=host.clientHeight;
+  camera.aspect=w/h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w,h);
+ }
+ window.addEventListener('resize',resize);
+ resize();
+
+ function cameraUpdate(){
+  const d=orbit.distance;
+  camera.position.set(
+   d*Math.sin(orbit.x)*Math.cos(orbit.y),
+   d*Math.sin(orbit.y)+1,
+   d*Math.cos(orbit.x)*Math.cos(orbit.y)
+  );
+  camera.lookAt(0,.7,0);
+ }
+ cameraUpdate();
+
+ host.addEventListener('pointerdown',e=>{
+  orbit.drag=true;
+  orbit.px=e.clientX;
+  orbit.py=e.clientY;
+  host.setPointerCapture(e.pointerId);
+ });
+ host.addEventListener('pointermove',e=>{
+  if(!orbit.drag)return;
+  orbit.x-=(e.clientX-orbit.px)*.008;
+  orbit.y+=(e.clientY-orbit.py)*.008;
+  orbit.y=Math.max(-.3,Math.min(1.35,orbit.y));
+  orbit.px=e.clientX;
+  orbit.py=e.clientY;
+  cameraUpdate();
+ });
+ host.addEventListener('pointerup',()=>orbit.drag=false);
+ host.addEventListener('pointercancel',()=>orbit.drag=false);
+ host.addEventListener('wheel',e=>{
+  orbit.distance=Math.max(4,Math.min(15,orbit.distance+e.deltaY*.008));
+  cameraUpdate();
+ },{passive:true});
+
+ function startAudio(){
+  if(!audio){
+   audio=new (window.AudioContext||window.webkitAudioContext)();
+   master=audio.createGain();
+   master.gain.value=.0001;
+   master.connect(audio.destination);
+
+   for(let i=0;i<3;i++){
+    const o=audio.createOscillator();
+    const g=audio.createGain();
+    o.type=i===0?'sawtooth':'triangle';
+    g.gain.value=[.12,.06,.025][i];
+    o.connect(g);
+    g.connect(master);
+    o.start();
+    osc.push(o);
+   }
+  }
+  if(audio.state==='suspended')audio.resume();
+ }
+
+ function audioUpdate(){
+  if(!audio)return;
+  master.gain.setTargetAtTime(
+   running&&$('sound').checked?.16:.0001,
+   audio.currentTime,.08
+  );
+  osc.forEach((o,i)=>{
+   o.frequency.setTargetAtTime(
+    Math.max(20,rpm/60*(i+1)*2),
+    audio.currentTime,.06
+   );
+  });
+ }
+
+ $('start').onclick=()=>{
+  running=true;
+  startAudio();
+ };
+ $('stop').onclick=()=>{
+  running=false;
+  target=0;
+  $('range').value=0;
+ };
+ $('range').oninput=e=>target=+e.target.value;
+
+ let pressing=false;
+ function down(e){
+  e.preventDefault();
+  pressing=true;
+  running=true;
+  startAudio();
+  target=100;
+ }
+ function up(){
+  pressing=false;
+  target=0;
+ }
+ $('pedal').addEventListener('pointerdown',down);
+ $('pedal').addEventListener('pointerup',up);
+ $('pedal').addEventListener('pointercancel',up);
+ $('engine').onchange=e=>build(+e.target.value);
+ $('sound').onchange=audioUpdate;
+
+ document.querySelectorAll('.gear').forEach(b=>{
+  b.onclick=()=>{
+   gear=b.dataset.g;
+   document.querySelectorAll('.gear').forEach(x=>x.classList.remove('active'));
+   b.classList.add('active');
+  };
+ });
+
+ window.addEventListener('keydown',e=>{
+  if(e.code==='Space'&&!pressing&&e.target.tagName!=='INPUT'){
+   down(e);
+  }
+ });
+ window.addEventListener('keyup',e=>{
+  if(e.code==='Space')up();
+ });
+
+ let previous=performance.now();
+ function animate(now){
+  requestAnimationFrame(animate);
+  const dt=Math.min((now-previous)/1000,.05);
+  previous=now;
+
+  const desired=running?850+target/100*8150:0;
+  rpm+=(desired-rpm)*(1-Math.exp(-dt*2.8));
+  if(rpm<2)rpm=0;
+  throttle+=(target-throttle)*(1-Math.exp(-dt*8));
+  angle+=rpm/60*Math.PI*2*dt;
+
+  updateModel();
+  renderer.render(scene,camera);
+
+  const load=Math.round(throttle);
+  const torque=Math.round(350*(.2+throttle/125)*(1-rpm/9000*.3));
+  const power=Math.round(torque*rpm/9549);
+
+  $('rpm').textContent=Math.round(rpm).toLocaleString();
+  $('rpm2').textContent=Math.round(rpm).toLocaleString();
+  $('throttleValue').textContent=load+'%';
+  $('load').textContent=load+'%';
+  $('torque').textContent=torque+' Nm';
+  $('power').textContent=power+' kW';
+  $('rpmBar').style.width=Math.min(100,rpm/9000*100)+'%';
+  $('loadBar').style.width=load+'%';
+  audioUpdate();
+ }
+
+ build(4);
+ requestAnimationFrame(animate);
+}
+</script>
+</body>
+</html>
